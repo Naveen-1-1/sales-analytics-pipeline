@@ -1,0 +1,60 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: stock_postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: stock_market_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  airflow:
+    build: .
+    container_name: airflow_scheduler
+    env_file:
+      - .env
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=LocalExecutor
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://postgres:postgres@postgres/stock_market_db
+      - AIRFLOW__CORE__FERNET_KEY=''
+      - AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION=True
+      - AIRFLOW__CORE__LOAD_EXAMPLES=False
+      - AIRFLOW__WEBSERVER__SECRET_KEY=temporary_secret_key
+      - PYTHONPATH=/opt/airflow:/opt/airflow/dags:/opt/airflow/spark_jobs
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=stock_market_db
+      - DB_USER=postgres
+      - DB_PASSWORD=postgres
+      - SPARK_MASTER=local[*]
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./spark_jobs:/opt/airflow/spark_jobs
+      - ./data:/opt/airflow/data
+      - ./config:/opt/airflow/config
+      - ./scripts:/opt/airflow/scripts
+      - airflow_logs:/opt/airflow/logs
+      - ./.env:/opt/airflow/.env
+    ports:
+      - "8081:8080"
+      - "4040:4040"
+    depends_on:
+      - postgres
+    command: >
+      bash -c "
+        airflow db migrate &&
+        airflow users create --username admin --password admin --firstname Admin --lastname User --role Admin --email admin@example.com || true &&
+        airflow webserver & airflow scheduler
+      "
+
+volumes:
+  postgres_data:
+  airflow_logs:
